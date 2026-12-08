@@ -388,6 +388,13 @@ public class ThreadDumper {
             jsonWriter.writeProperty("waitingOn", Objects.toIdentityString(obj));
         }
 
+        // waiting for another thread to initialize a class
+        if (snapshot.classToBeInitialized() instanceof Class<?> cl) {
+            jsonWriter.startObject("waitingOnClassInit");
+            jsonWriter.writeProperty("class", cl.getName());
+            jsonWriter.endObject();
+        }
+
         // stack trace
         jsonWriter.startArray("stack");
         Arrays.stream(stackTrace).forEach(jsonWriter::writeProperty);

@@ -1183,6 +1183,7 @@ public:
   OopHandle _carrier_thread;
   GrowableArray<OwnedLock>* _locks;
   Blocker _blocker;
+  OopHandle _class_to_be_initialized;
   bool _processed;
 
   GetThreadSnapshotHandshakeClosure(Handle thread_h):
@@ -1204,6 +1205,7 @@ public:
     }
     _blocker._obj.release(oop_storage());
     _blocker._owner.release(oop_storage());
+    _class_to_be_initialized.release(oop_storage());
   }
 
 private:
@@ -1320,12 +1322,21 @@ public:
     }
     _thread_name = OopHandle(oop_storage(), java_lang_Thread::name(_thread_h()));
 
-    if (_java_thread != nullptr && !_java_thread->has_last_Java_frame()) {
-      // stack trace is empty
-      return;
-    }
-
     bool vthread_carrier = !is_virtual && (_java_thread->vthread_continuation() != nullptr);
+
+    if (_java_thread != nullptr && !vthread_carrier) {
+      // platform thread that is not a carrier, or a mounted virtual thread
+      InstanceKlass* ik = _java_thread->class_to_be_initialized();
+      if (ik != nullptr) {
+        _class_to_be_initialized = OopHandle(oop_storage(), ik->java_mirror());
+      }
+    } else if (_java_thread == nullptr) {
+      // unmounted virtual thread
+      ObjectWaiter* waiter = java_lang_VirtualThread::objectWaiter(_thread_h());
+      if (waiter != nullptr && waiter->_class_to_be_initialized.resolve() != nullptr) {
+        _class_to_be_initialized = OopHandle(oop_storage(), waiter->_class_to_be_initialized.resolve());
+      }
+    }
 
     oop park_blocker = java_lang_Thread::park_blocker(_thread_h());
     if (park_blocker != nullptr) {
@@ -1337,6 +1348,11 @@ public:
           _blocker._owner = OopHandle(oop_storage(), ownerObj);
         }
       }
+    }
+
+    if (_java_thread != nullptr && !_java_thread->has_last_Java_frame()) {
+      // stack trace is empty
+      return;
     }
 
     ResourceMark rm(current);
@@ -1419,6 +1435,7 @@ class jdk_internal_vm_ThreadSnapshot: AllStatic {
   static int _locks_offset;
   static int _blockerTypeOrdinal_offset;
   static int _blockerObject_offset;
+  static int _classToBeInitialized_offset;
   static int _parkBlockerOwner_offset;
 
   static void compute_offsets(InstanceKlass* klass, TRAPS) {
@@ -1430,6 +1447,7 @@ class jdk_internal_vm_ThreadSnapshot: AllStatic {
     JavaClasses::compute_offset(_locks_offset, klass, "locks", vmSymbols::jdk_internal_vm_ThreadLock_array(), false);
     JavaClasses::compute_offset(_blockerTypeOrdinal_offset, klass, "blockerTypeOrdinal", vmSymbols::int_signature(), false);
     JavaClasses::compute_offset(_blockerObject_offset, klass, "blockerObject", vmSymbols::object_signature(), false);
+    JavaClasses::compute_offset(_classToBeInitialized_offset, klass, "classToBeInitialized", vmSymbols::class_signature(), false);
     JavaClasses::compute_offset(_parkBlockerOwner_offset, klass, "parkBlockerOwner", vmSymbols::thread_signature(), false);
   }
 public:
@@ -1469,6 +1487,9 @@ public:
     snapshot->obj_field_put(_blockerObject_offset, lock);
     snapshot->obj_field_put(_parkBlockerOwner_offset, owner);
   }
+  static void set_class_to_be_initialized(oop snapshot, oop klass) {
+    snapshot->obj_field_put(_classToBeInitialized_offset, klass);
+  }
 };
 
 bool jdk_internal_vm_ThreadSnapshot::_inited = false;
@@ -1480,6 +1501,7 @@ int jdk_internal_vm_ThreadSnapshot::_stackTrace_offset;
 int jdk_internal_vm_ThreadSnapshot::_locks_offset;
 int jdk_internal_vm_ThreadSnapshot::_blockerTypeOrdinal_offset;
 int jdk_internal_vm_ThreadSnapshot::_blockerObject_offset;
+int jdk_internal_vm_ThreadSnapshot::_classToBeInitialized_offset;
 int jdk_internal_vm_ThreadSnapshot::_parkBlockerOwner_offset;
 
 oop ThreadSnapshotFactory::get_thread_snapshot(jobject jthread, TRAPS) {
@@ -1562,6 +1584,7 @@ oop ThreadSnapshotFactory::get_thread_snapshot(jobject jthread, TRAPS) {
   jdk_internal_vm_ThreadSnapshot::set_cpu_time(snapshot(), cpu_time);
   jdk_internal_vm_ThreadSnapshot::set_carrier_thread(snapshot(), cl._carrier_thread.resolve());
   jdk_internal_vm_ThreadSnapshot::set_stack_trace(snapshot(), trace());
+  jdk_internal_vm_ThreadSnapshot::set_class_to_be_initialized(snapshot(), cl._class_to_be_initialized.resolve());
   jdk_internal_vm_ThreadSnapshot::set_locks(snapshot(), locks());
   if (!cl._blocker.is_empty()) {
     jdk_internal_vm_ThreadSnapshot::set_blocker(snapshot(),

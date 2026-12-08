@@ -31,6 +31,7 @@
 #include "logging/logStream.hpp"
 #include "memory/allocation.inline.hpp"
 #include "memory/resourceArea.hpp"
+#include "oops/instanceKlass.hpp"
 #include "oops/markWord.hpp"
 #include "oops/oop.inline.hpp"
 #include "oops/oopHandle.inline.hpp"
@@ -2096,7 +2097,7 @@ void ObjectMonitor::quick_notifyAll(JavaThread* current) {
 
 void ObjectMonitor::vthread_wait(JavaThread* current, jlong millis, bool interruptible) {
   oop vthread = current->vthread();
-  ObjectWaiter* node = new ObjectWaiter(vthread, this);
+  ObjectWaiter* node = new ObjectWaiter(vthread, this, current->class_to_be_initialized());
   node->_is_wait = true;
   node->_interruptible = interruptible;
   node->TState = ObjectWaiter::TS_WAIT;
@@ -2476,9 +2477,13 @@ const char* ObjectWaiter::getTStateName(ObjectWaiter::TStates state) {
   }
 }
 
-ObjectWaiter::ObjectWaiter(oop vthread, ObjectMonitor* mon) : ObjectWaiter(nullptr) {
+ObjectWaiter::ObjectWaiter(oop vthread, ObjectMonitor* mon, InstanceKlass* class_to_be_initialized)
+  : ObjectWaiter(nullptr) {
   assert(oopDesc::is_oop(vthread), "");
   _vthread = OopHandle(JavaThread::thread_oop_storage(), vthread);
+  if (class_to_be_initialized != nullptr) {
+    _class_to_be_initialized = OopHandle(JavaThread::thread_oop_storage(), class_to_be_initialized->java_mirror());
+  }
   _monitor = mon;
 }
 
@@ -2486,6 +2491,7 @@ ObjectWaiter::~ObjectWaiter() {
   if (is_vthread()) {
     assert(vthread() != nullptr, "");
     _vthread.release(JavaThread::thread_oop_storage());
+    _class_to_be_initialized.release(JavaThread::thread_oop_storage());
   }
 }
 

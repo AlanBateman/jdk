@@ -38,6 +38,7 @@ class ObjectMonitorContentionMark;
 class ParkEvent;
 class BasicLock;
 class ContinuationWrapper;
+class InstanceKlass;
 
 class ObjectWaiter : public CHeapObj<mtThread> {
  public:
@@ -46,6 +47,7 @@ class ObjectWaiter : public CHeapObj<mtThread> {
   ObjectWaiter* volatile _prev;
   JavaThread*     _thread;
   OopHandle      _vthread;
+  OopHandle      _class_to_be_initialized;   // Unmounted virtual thread waiting for class to be initialized
   ObjectMonitor* _monitor;
   uint64_t  _notifier_tid;
   int         _recursions;
@@ -58,7 +60,7 @@ class ObjectWaiter : public CHeapObj<mtThread> {
   bool            _active;    // Contention monitoring is enabled
  public:
   ObjectWaiter(JavaThread* current);
-  ObjectWaiter(oop vthread, ObjectMonitor* mon);
+  ObjectWaiter(oop vthread, ObjectMonitor* mon, InstanceKlass* class_to_be_initialized = nullptr);
   ~ObjectWaiter();
   JavaThread* thread()      const { return _thread; }
   bool is_vthread()         const { return _thread == nullptr; }
