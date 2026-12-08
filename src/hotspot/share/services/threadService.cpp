@@ -1324,18 +1324,19 @@ public:
 
     bool vthread_carrier = !is_virtual && (_java_thread->vthread_continuation() != nullptr);
 
+    InstanceKlass* ik = nullptr;
     if (_java_thread != nullptr && !vthread_carrier) {
       // platform thread that is not a carrier, or a mounted virtual thread
-      InstanceKlass* ik = _java_thread->class_to_be_initialized();
-      if (ik != nullptr) {
-        _class_to_be_initialized = OopHandle(oop_storage(), ik->java_mirror());
-      }
+      ik = _java_thread->class_to_be_initialized();
     } else if (_java_thread == nullptr) {
       // unmounted virtual thread
       ObjectWaiter* waiter = java_lang_VirtualThread::objectWaiter(_thread_h());
-      if (waiter != nullptr && waiter->_class_to_be_initialized.resolve() != nullptr) {
-        _class_to_be_initialized = OopHandle(oop_storage(), waiter->_class_to_be_initialized.resolve());
+      if (waiter != nullptr) {
+        ik = waiter->_class_to_be_initialized;
       }
+    }
+    if (ik != nullptr) {
+      _class_to_be_initialized = OopHandle(oop_storage(), ik->java_mirror());
     }
 
     oop park_blocker = java_lang_Thread::park_blocker(_thread_h());

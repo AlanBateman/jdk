@@ -31,7 +31,6 @@
 #include "logging/logStream.hpp"
 #include "memory/allocation.inline.hpp"
 #include "memory/resourceArea.hpp"
-#include "oops/instanceKlass.hpp"
 #include "oops/markWord.hpp"
 #include "oops/oop.inline.hpp"
 #include "oops/oopHandle.inline.hpp"
@@ -2449,6 +2448,7 @@ ObjectWaiter::ObjectWaiter(JavaThread* current)
   : _next(nullptr),
     _prev(nullptr),
     _thread(current),
+    _class_to_be_initialized(nullptr),
     _monitor(nullptr),
     _notifier_tid(0),
     _recursions(0),
@@ -2481,9 +2481,7 @@ ObjectWaiter::ObjectWaiter(oop vthread, ObjectMonitor* mon, InstanceKlass* class
   : ObjectWaiter(nullptr) {
   assert(oopDesc::is_oop(vthread), "");
   _vthread = OopHandle(JavaThread::thread_oop_storage(), vthread);
-  if (class_to_be_initialized != nullptr) {
-    _class_to_be_initialized = OopHandle(JavaThread::thread_oop_storage(), class_to_be_initialized->java_mirror());
-  }
+  _class_to_be_initialized = class_to_be_initialized;
   _monitor = mon;
 }
 
@@ -2491,7 +2489,6 @@ ObjectWaiter::~ObjectWaiter() {
   if (is_vthread()) {
     assert(vthread() != nullptr, "");
     _vthread.release(JavaThread::thread_oop_storage());
-    _class_to_be_initialized.release(JavaThread::thread_oop_storage());
   }
 }
 
