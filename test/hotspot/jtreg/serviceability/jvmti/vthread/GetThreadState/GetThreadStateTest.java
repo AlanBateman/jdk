@@ -342,7 +342,7 @@ class GetThreadStateTest {
      */
     @Test
     void testWaitingClassInit() throws Exception {
-        assumeTrue(VThreadRunner.supportsContinuations());
+        assumeTrue(VMContinuations());
         assertFalse(TestClass.Control.ready);
         assertFalse(TestClass.Control.done);
 
@@ -477,5 +477,13 @@ class GetThreadStateTest {
             sj.add("JVMTI_THREAD_STATE_IN_NATIVE");
         String s = sj.toString();
         return s.isEmpty() ? "<empty>" : s;
+    }
+
+    /**
+     * Return true if VM continuations are enabled.
+     */
+    private static boolean VMContinuations() {
+        Thread thread = Thread.ofVirtual().unstarted(() -> {});
+        return thread.getClass().getName().equals("java.lang.VirtualThread");
     }
 }

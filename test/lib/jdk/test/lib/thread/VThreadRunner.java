@@ -208,12 +208,4 @@ public class VThreadRunner {
             Thread.sleep(10);
         }
     }
-
-    /**
-     * Returns true if the virtual thread implementation uses VM continuations.
-     */
-    public static boolean supportsContinuations() {
-        Thread thread = Thread.ofVirtual().unstarted(() -> {});
-        return thread.getClass().getName().equals("java.lang.VirtualThread");
-    }
 }
