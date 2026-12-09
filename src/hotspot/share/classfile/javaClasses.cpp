@@ -2185,7 +2185,7 @@ void java_lang_VirtualThread::set_timeout(oop vthread, jlong value) {
 JavaThreadStatus java_lang_VirtualThread::get_thread_status(oop vthread) {
   assert(SafepointSynchronize::is_at_safepoint() ||
          java_lang_Thread::vthread_transition_disable_count(vthread) > 0,
-         "must be at a safepoint or have mount transitions disabled for the target");
+         "must be called at a safepoint or with a MountUnmountDisabler for the target vthread");
   JavaThreadStatus status = JavaThreadStatus::NEW;
   int vt_state = state(vthread);
   switch (vt_state) {

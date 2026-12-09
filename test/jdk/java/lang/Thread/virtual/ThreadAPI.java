@@ -1932,7 +1932,7 @@ class ThreadAPI {
      */
     @Test
     void testGetState12() throws Exception {
-        assumeTrue(VThreadRunner.supportsContinuations());
+        assumeTrue(VMContinuations());
         assertFalse(TestClass12.Control.ready);
         assertFalse(TestClass12.Control.done);
 
@@ -2669,7 +2669,7 @@ class ThreadAPI {
     /**
      * Waits for the given thread to reach a given state.
      */
-    private void await(Thread thread, Thread.State expectedState) throws InterruptedException {
+    private static void await(Thread thread, Thread.State expectedState) throws InterruptedException {
         Thread.State state = thread.getState();
         while (state != expectedState) {
             assertTrue(state != Thread.State.TERMINATED, "Thread has terminated");
@@ -2681,7 +2681,15 @@ class ThreadAPI {
     /**
      * Schedule a thread to be interrupted after a delay.
      */
-    private void scheduleInterrupt(Thread thread, long delayInMillis) {
+    private static void scheduleInterrupt(Thread thread, long delayInMillis) {
         scheduler.schedule(thread::interrupt, delayInMillis, TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * Return true if VM continuations are enabled.
+     */
+    private static boolean VMContinuations() {
+        Thread thread = Thread.ofVirtual().unstarted(() -> {});
+        return thread.getClass().getName().equals("java.lang.VirtualThread");
     }
 }
