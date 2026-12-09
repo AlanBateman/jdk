@@ -92,17 +92,15 @@ final class VirtualThread extends BaseVirtualThread {
      *  PARKING -> PARKED          // cont.yield successful, parked indefinitely
      *   PARKED -> UNPARKED        // unparked, may be scheduled to continue
      * UNPARKED -> RUNNING         // continue execution after park
-     *
      *  PARKING -> RUNNING         // cont.yield failed, need to park on carrier
-     *  RUNNING -> PINNED          // park on carrier
-     *   PINNED -> RUNNING         // unparked, continue execution on same carrier
      *
      *       RUNNING -> TIMED_PARKING   // Thread parking with LockSupport.parkNanos
      * TIMED_PARKING -> TIMED_PARKED    // cont.yield successful, timed-parked
      *  TIMED_PARKED -> UNPARKED        // unparked, may be scheduled to continue
+     * TIMED_PARKING -> RUNNING         // cont.yield failed, need to park on carrier
      *
-     * TIMED_PARKING -> RUNNING    // cont.yield failed, need to park on carrier
-     *       RUNNING -> PINNED     // park on carrier
+     *  RUNNING -> PINNED          // prepare to park on carrier, timed or untimed
+     *   PINNED -> RUNNING         // unparked, continue execution on same carrier
      *
      *   RUNNING -> BLOCKING       // blocking on monitor enter
      *  BLOCKING -> BLOCKED        // blocked on monitor enter
@@ -1102,31 +1100,36 @@ final class VirtualThread extends BaseVirtualThread {
         if (Thread.currentThread() == this) {
             return Thread.State.RUNNABLE;
         }
+
         int s = state();
 
         // special case states that require accessing the carrier
-        if (s == RUNNING || s == WAIT || s == PINNED) {
+        if (s == RUNNING || s == PINNED) {
             disableSuspendAndPreempt();
             try {
                 synchronized (carrierThreadAccessLock()) {
                     s = state();  // re-read after acquiring lock
+
                     if (s == RUNNING) {
                         // return carrier state if still mounted
-                        // return stale RUNNABLE state if thread has unmounted
                         Thread carrier = this.carrierThread;
                         return carrier != null
                                 ? carrier.threadState()
                                 : Thread.State.RUNNABLE;
                     }
-                    if (s == WAIT) {
-                        // interruptibleWait is needed to disambiguate waiting in
-                        // Object.wait from waiting for a class initializer. The
-                        // thread may have re-mounted and be in a new wait so need
-                        // to re-read carrierThread after reading interruptibleWait.
-                        return (interruptibleWait && carrierThread == null)
-                                ? Thread.State.WAITING     // waiting in Object.wait
-                                : Thread.State.RUNNABLE;
-                    }
+                    
+                }
+                if (s == WAIT) {
+                    // interruptibleWait is needed to disambiguate waiting in
+                    // Object.wait from waiting for a class initializer. The
+                    // thread may have re-mounted and be in a new wait so need
+                    // to re-read carrierThread after reading interruptibleWait.
+                    return (interruptibleWait && carrierThread == null)
+                    ? Thread.State.WAITING     // waiting in Object.wait
+                    : Thread.State.RUNNABLE;
+                }
+                
+
                     if (s == PINNED) {
                         // mounted but thread may have continued execution
                         assert carrierThread != null;
@@ -1164,6 +1167,7 @@ final class VirtualThread extends BaseVirtualThread {
                 // runnable, in transition
                 return Thread.State.RUNNABLE;
             case PARKED:
+            case WAIT:
                 return Thread.State.WAITING;
             case TIMED_PARKED:
             case TIMED_WAIT:
