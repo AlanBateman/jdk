@@ -378,7 +378,7 @@ class DumpThreads {
     }
 
     /**
-     * Test JSON thread dumps with threads waiting for another thread to initialize a class.
+     * Test thread dumps with threads waiting for another thread to initialize a class.
      */
     @Test
     void testWaitingOnClassInit() throws Exception {
@@ -426,7 +426,7 @@ class DumpThreads {
                 threadDump = dumpThreadsToJson();
             }
 
-            // test thread and value of waitingOnClassInit member
+            // test JSON format thread dump has waitingOnClassInit member for each thread
             for (Thread t : waiterThreads) {
                 ThreadDump.ThreadInfo ti = threadDump.rootThreadContainer()
                         .findThread(t.threadId())
@@ -443,6 +443,22 @@ class DumpThreads {
                 } else {
                     assertEquals(-1L, carrierTid);
                 }
+            }
+
+            // test plain format thread dump has waiting line for each thread
+            List<String> lines = dumpThreadsToPlainText();
+            String expected = "- waiting for initialization of class " + TestClass.class.getName();
+            for (Thread waiter : waiterThreads) {
+                long tid = waiter.threadId();
+                String header = "#" + tid + " ";
+                lines.stream()
+                        .dropWhile(line -> !line.startsWith(header))
+                        .skip(1)
+                        .takeWhile(line -> !line.isEmpty())
+                        .map(String::stripLeading)
+                        .filter(expected::equals)
+                        .findFirst()
+                        .orElseGet(() -> fail("waiting line missing for thread " + tid));
             }
         } finally {
             TestClass.Control.done = true;

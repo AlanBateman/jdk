@@ -1324,6 +1324,18 @@ public:
 
     bool vthread_carrier = !is_virtual && (_java_thread->vthread_continuation() != nullptr);
 
+    oop park_blocker = java_lang_Thread::park_blocker(_thread_h());
+    if (park_blocker != nullptr) {
+      _blocker = Blocker(Blocker::PARK_BLOCKER, OopHandle(oop_storage(), park_blocker));
+      if (park_blocker->is_a(vmClasses::java_util_concurrent_locks_AbstractOwnableSynchronizer_klass())) {
+        // could be stale (unlikely in practice), but it's good enough to see deadlocks
+        oop ownerObj = java_util_concurrent_locks_AbstractOwnableSynchronizer::get_owner_threadObj(park_blocker);
+        if (ownerObj != nullptr) {
+          _blocker._owner = OopHandle(oop_storage(), ownerObj);
+        }
+      }
+    }
+
     InstanceKlass* ik = nullptr;
     if (_java_thread != nullptr && !vthread_carrier) {
       // platform thread that is not a carrier, or a mounted virtual thread
@@ -1337,18 +1349,6 @@ public:
     }
     if (ik != nullptr) {
       _class_to_be_initialized = OopHandle(oop_storage(), ik->java_mirror());
-    }
-
-    oop park_blocker = java_lang_Thread::park_blocker(_thread_h());
-    if (park_blocker != nullptr) {
-      _blocker = Blocker(Blocker::PARK_BLOCKER, OopHandle(oop_storage(), park_blocker));
-      if (park_blocker->is_a(vmClasses::java_util_concurrent_locks_AbstractOwnableSynchronizer_klass())) {
-        // could be stale (unlikely in practice), but it's good enough to see deadlocks
-        oop ownerObj = java_util_concurrent_locks_AbstractOwnableSynchronizer::get_owner_threadObj(park_blocker);
-        if (ownerObj != nullptr) {
-          _blocker._owner = OopHandle(oop_storage(), ownerObj);
-        }
-      }
     }
 
     if (_java_thread != nullptr && !_java_thread->has_last_Java_frame()) {
